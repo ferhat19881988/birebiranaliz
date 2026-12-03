@@ -1112,7 +1112,7 @@
 
       <div class="footer-space"></div>
     </main>
-    <footer class="app-version-footer">Birebir Analiz Sistemi • <span id="appVersionText">V1.9</span></footer>
+    <footer class="app-version-footer">Birebir Analiz Sistemi • <span id="appVersionText">V1.10</span></footer>
   </div>
 
   <!-- Generic Modal -->
@@ -1166,7 +1166,7 @@
     const GOOGLE_SHEET_URL = "https://docs.google.com/spreadsheets/d/1oJGMO7FOPV4U86peeA63lmMk-wVCKsfWuyw2yefMweg/edit?usp=sharing";
     const ADMIN_PASSWORD = "13579";
     const ROOT_PATH = "Birebirlerianaliz";
-    const APP_VERSION = "V1.9";
+    const APP_VERSION = "V1.10";
     const DEFAULT_LESSON_SLOTS = [
       { id: "S1", start: "16:00", end: "16:40", active: true },
       { id: "S2", start: "16:50", end: "17:30", active: true },
@@ -1931,15 +1931,28 @@
       return out;
     }
 
-    // Program veritabanındaki gün-saat işaretini tüm gruplara uygula.
-    // GELIS sütunu yoksa veya bu saat işaretli değilse önceki davranış korunur.
-    // Kaydedilmiş eski yoklamalar populateDraftFromSession yoluyla aynen açılır.
+    // Programdaki gün-saat filtresi; eski true kayıtları geçerlidir.
+    // Kaydedilmiş yoklamalar geçmiş öğrenci listeleriyle aynen açılır.
+    function arrivalMode(program, day, slot){
+  const value=program?.lateArrivalHiddenSlots?.[`${Number(day)}_${Number(slot)}`];
+  return value===true?'excludeG':value==='onlyG'?'onlyG':'all';
+}
+function arrivalLabel(mode){
+  return mode==='excludeG'?'Geç gelenler hariç':mode==='onlyG'?'Sadece geç gelenler':'';
+}
+function studentMatchesArrival(student, mode){
+  const isG=String(student?.gelis??'').trim().toLocaleUpperCase('tr-TR')==='G';
+  return mode==='onlyG'?isG:mode==='excludeG'?!isG:true;
+}
+    function scheduledArrivalMode(day,slot){
+      return arrivalMode(state.data.schedule.program,day,slot);
+    }
     function getScheduledStudentsForGroup(group, day, slot){
-      const students=getStudentsForGroup(group);
-      const flags=state.data.schedule.program?.lateArrivalHiddenSlots;
-      const key=`${Number(day)}_${Number(slot)}`;
-      if(!flags || flags[key]!==true) return students;
-      return students.filter(s=>String(s.gelis || "").trim().toLocaleUpperCase("tr-TR")!=="G");
+      return getStudentsForGroup(group).filter(s=>studentMatchesArrival(s,scheduledArrivalMode(day,slot)));
+    }
+    function arrivalNoteHtml(mode){
+      const note=arrivalLabel(mode);
+      return note?`<div class="tiny muted" style="font-weight:700;margin-top:4px">${note}</div>`:'';
     }
 
     function getAllGroups(){
@@ -2446,7 +2459,7 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
             const names = students.map(s=>String(s.adsoyad||"").trim()).filter(Boolean);
             const group = normalizeGroupLabel(a.group) || "-";
             return `<article class="weekly-lesson">
-              <div class="weekly-lesson-head"><span class="weekly-time">${clockIcon}${htmlEscape(scheduleSlotLabel(a.slot))}</span><span class="weekly-group">${htmlEscape(group)}</span></div>
+              <div class="weekly-lesson-head"><span class="weekly-time">${clockIcon}${htmlEscape(scheduleSlotLabel(a.slot))}</span><span class="weekly-group">${htmlEscape(group)}</span></div>${arrivalNoteHtml(scheduledArrivalMode(a.day,a.slot))}
               <div class="weekly-names">${names.length ? names.map((name,i)=>`<span class="weekly-name">${htmlEscape(name)}${i<names.length-1 ? "," : ""}</span>`).join("") : '<span class="muted">Bu ders için öğrenci bulunmuyor.</span>'}</div>
             </article>`;
           }).join("")}
@@ -2550,7 +2563,7 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
               <div class="schedule-card-meta">
                 <span class="badge neutral">${htmlEscape(a.branch || state.auth.teacher?.brans || "Branş")}</span>
                 <span class="badge ${saved ? "success" : "neutral"}">${saved ? "Kaydedildi" : "Bekliyor"}</span>
-              </div>
+              </div>${arrivalNoteHtml(saved?entry.existing.scheduleMeta?.arrivalMode:scheduledArrivalMode(a.day,a.slot))}
             </div>
             <div class="schedule-card-action">
               <button class="btn ${saved ? "success" : "primary"}" type="button" data-open-schedule="${idx}">${saved ? "Düzenle" : "Dersi Aç"}</button>
@@ -2627,7 +2640,7 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
               <span class="badge neutral">${htmlEscape(session.slotLabel || session.slotId || "-")}</span>
               <span class="badge neutral">${htmlEscape(session.group || "-")}</span>
               <span class="badge neutral">${htmlEscape(sessionSourceLabel(session))}</span>
-            </div>
+            </div>${arrivalNoteHtml(session.scheduleMeta?.arrivalMode)}
             <div class="helper" style="margin-top:12px;"><b>İşlenen Konu:</b> ${htmlEscape(session.topic || "-")}</div>
           </div>
           <div class="session-preview-students">${rows}</div>
@@ -2655,7 +2668,8 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
         slot:Number(a.slot),
         slotLabel:entry.slotLabel,
         branch:String(a.branch || teacher.brans || ""),
-        assignmentKey:entry.key
+        assignmentKey:entry.key,
+        arrivalMode:scheduledArrivalMode(a.day,a.slot)
       };
       state.teacherDraft.freeGroupMeta = { enabled:false, start:"", end:"" };
       state.teacherDraft.loadedStudents = getScheduledStudentsForGroup(state.teacherDraft.group,a.day,a.slot);
@@ -2672,7 +2686,7 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
         setTeacherWizardStep(1, { force:true, silent:true });
         const allGroupStudents=getStudentsForGroup(state.teacherDraft.group);
         showToast(allGroupStudents.length
-          ? "Bu saatte GELIS=G filtresi nedeniyle yoklamada gösterilecek öğrenci bulunmuyor."
+          ? `Bu derste ${arrivalLabel(state.teacherDraft.scheduleMeta.arrivalMode)||"uygulanan"} filtresine uygun öğrenci bulunmuyor.`
           : "Bu program grubunda öğrenci bulunamadı.");
         return;
       }
@@ -3617,7 +3631,7 @@ async function openFreeGroupModal(){
         return;
       }
 
-      els.teacherStudentList.innerHTML = list.map(s => {
+      els.teacherStudentList.innerHTML = arrivalNoteHtml(state.teacherDraft.scheduleMeta?.enabled?state.teacherDraft.scheduleMeta.arrivalMode:undefined)+list.map(s => {
         const st = state.teacherDraft.statuses[s.no] || "";
         const note = state.teacherDraft.studentNotes?.[s.no] || "";
         return `
