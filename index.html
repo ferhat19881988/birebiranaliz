@@ -1112,7 +1112,7 @@
 
       <div class="footer-space"></div>
     </main>
-    <footer class="app-version-footer">Birebir Analiz Sistemi • <span id="appVersionText">V1.10</span></footer>
+    <footer class="app-version-footer">Birebir Analiz Sistemi • <span id="appVersionText">V1.11</span></footer>
   </div>
 
   <!-- Generic Modal -->
@@ -1166,7 +1166,7 @@
     const GOOGLE_SHEET_URL = "https://docs.google.com/spreadsheets/d/1oJGMO7FOPV4U86peeA63lmMk-wVCKsfWuyw2yefMweg/edit?usp=sharing";
     const ADMIN_PASSWORD = "13579";
     const ROOT_PATH = "Birebirlerianaliz";
-    const APP_VERSION = "V1.10";
+    const APP_VERSION = "V1.11";
     const DEFAULT_LESSON_SLOTS = [
       { id: "S1", start: "16:00", end: "16:40", active: true },
       { id: "S2", start: "16:50", end: "17:30", active: true },
@@ -2455,12 +2455,12 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
         <section class="weekly-day">
           <h4 class="weekly-day-heading">${htmlEscape(day.date.toLocaleDateString("tr-TR", {day:"numeric",month:"long",weekday:"long"}))}${day.iso===today ? '<span class="weekly-today">Bugün</span>' : ''}</h4>
           ${day.assignments.map(a => {
-            const students = getScheduledStudentsForGroup(a.group, a.day, a.slot);
+            const students = a.homeworkHelp===true?[]:getScheduledStudentsForGroup(a.group, a.day, a.slot);
             const names = students.map(s=>String(s.adsoyad||"").trim()).filter(Boolean);
             const group = normalizeGroupLabel(a.group) || "-";
             return `<article class="weekly-lesson">
-              <div class="weekly-lesson-head"><span class="weekly-time">${clockIcon}${htmlEscape(scheduleSlotLabel(a.slot))}</span><span class="weekly-group">${htmlEscape(group)}</span></div>${arrivalNoteHtml(scheduledArrivalMode(a.day,a.slot))}
-              <div class="weekly-names">${names.length ? names.map((name,i)=>`<span class="weekly-name">${htmlEscape(name)}${i<names.length-1 ? "," : ""}</span>`).join("") : '<span class="muted">Bu ders için öğrenci bulunmuyor.</span>'}</div>
+              <div class="weekly-lesson-head"><span class="weekly-time">${clockIcon}${htmlEscape(scheduleSlotLabel(a.slot))}</span><span class="weekly-group">${htmlEscape(group)}</span></div>${a.homeworkHelp===true?'':arrivalNoteHtml(scheduledArrivalMode(a.day,a.slot))}
+              <div class="weekly-names">${a.homeworkHelp===true?'<b>Ödev Yardımı</b>':names.length ? names.map((name,i)=>`<span class="weekly-name">${htmlEscape(name)}${i<names.length-1 ? "," : ""}</span>`).join("") : '<span class="muted">Bu ders için öğrenci bulunmuyor.</span>'}</div>
             </article>`;
           }).join("")}
         </section>`).join("");
@@ -2493,7 +2493,10 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
       return ({GELDI:"Geldi", GELMEDI:"Gelmedi", GEC:"Geç Geldi"})[String(status || "").toUpperCase()] || "Belirsiz";
     }
 
+    function isHomeworkSession(session){return session?.homeworkHelp===true || session?.scheduleMeta?.homeworkHelp===true;}
+    function homeworkStatusLabel(session){return session?.teacherAttendance==='GELDI'?'Öğretmen katıldı':session?.teacherAttendance==='GELMEDI'?'Öğretmen katılmadı':'Henüz kaydedilmedi';}
     function sessionSourceLabel(session){
+      if(isHomeworkSession(session))return "Ödev Yardımı";
       if (session?.source === "free" || session?.group === FREE_GROUP_LABEL) return "Serbest Çalışma";
       if (session?.source === "schedule") return "Programlı Ders";
       return "Birebir";
@@ -2559,16 +2562,16 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
           <div class="schedule-card ${saved ? "saved" : ""}" data-schedule-index="${idx}">
             <div class="schedule-card-main">
               <div class="schedule-card-time">${htmlEscape(entry.slotLabel)}</div>
-              <div class="schedule-card-title">${htmlEscape(a.group || "-")}</div>
+              <div class="schedule-card-title">${htmlEscape(a.group || "-")}${a.homeworkHelp===true?" • Ödev Yardımı":""}</div>
               <div class="schedule-card-meta">
-                <span class="badge neutral">${htmlEscape(a.branch || state.auth.teacher?.brans || "Branş")}</span>
-                <span class="badge ${saved ? "success" : "neutral"}">${saved ? "Kaydedildi" : "Bekliyor"}</span>
-              </div>${arrivalNoteHtml(saved?entry.existing.scheduleMeta?.arrivalMode:scheduledArrivalMode(a.day,a.slot))}
+                <span class="badge neutral">${htmlEscape(a.homeworkHelp===true?"Ödev Yardımı":a.branch || state.auth.teacher?.brans || "Branş")}</span>
+                <span class="badge ${saved ? "success" : "neutral"}">${saved ? (isHomeworkSession(entry.existing)?homeworkStatusLabel(entry.existing):"Kaydedildi") : "Bekliyor"}</span>
+              </div>${a.homeworkHelp===true||isHomeworkSession(entry.existing)?'':arrivalNoteHtml(saved?entry.existing.scheduleMeta?.arrivalMode:scheduledArrivalMode(a.day,a.slot))}
             </div>
             <div class="schedule-card-action">
               <button class="btn ${saved ? "success" : "primary"}" type="button" data-open-schedule="${idx}">${saved ? "Düzenle" : "Dersi Aç"}</button>
               ${saved ? `<button class="btn ghost small" type="button" data-preview-schedule="${idx}">Ön İzleme</button>` : ""}
-              ${saved ? `<button class="btn small" type="button" data-notify-schedule="${idx}">Veli Bilgilendirme</button>` : ""}
+              ${saved && !isHomeworkSession(entry.existing) && a.homeworkHelp!==true ? `<button class="btn small" type="button" data-notify-schedule="${idx}">Veli Bilgilendirme</button>` : ""}
             </div>
           </div>`;
       }).join("");
@@ -2576,6 +2579,7 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
 
     function populateDraftFromSession(session){
       if (!session) return false;
+      if(isHomeworkSession(session)){openHomeworkAttendance({existing:session});return true;}
       const currentStudents = new Map(mergedStudents().map(s => [normalizeStudentNo(s.no), s]));
       const sessionStudents = Object.values(session.students || {}).filter(Boolean).map(st => {
         const no = normalizeStudentNo(st.no);
@@ -2622,6 +2626,7 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
 
     function openTeacherSessionPreview(session, title="Ders Ön İzleme"){
       if (!session) return showToast("Ders kaydı bulunamadı.");
+      if(isHomeworkSession(session))return openModal(title,`<div class="card"><h3>Ödev Yardımı</h3><p>${htmlEscape(formatDateTR(session.date))} • ${htmlEscape(session.slotLabel||session.slotId)} • ${htmlEscape(session.group)}</p><p><b>${htmlEscape(homeworkStatusLabel(session))}</b></p><p class="muted">Öğrenci yoklaması alınmaz.</p></div>`);
       const students = Object.values(session.students || {}).filter(Boolean)
         .sort((a,b)=>String(a.no||"").localeCompare(String(b.no||""),"tr",{numeric:true,sensitivity:"base"}));
       const rows = students.length ? students.map(st => `
@@ -2647,9 +2652,54 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
         </div>`, { modalClass:"modal-teacher-records modal-teacher-records-preview" });
     }
 
+    // Ödev yardımı: mevcut oturum ve kilit yolları kullanılır, öğrenci verisi yazılmaz.
+    function openHomeworkAttendance(entry){
+      const teacher=state.auth.teacher;if(!teacher)return;
+      const old=entry.existing||null,a=entry.assignment||{};
+      if(old && !isHomeworkSession(old))return showToast("Bu saatte daha önce normal ders kaydedilmiş; mevcut öğrenci kaydı korunuyor.");
+      if(old && String(old.date)!==todayISO())return openTeacherSessionPreview(old);
+      const date=old?.date||todayISO(),group=old?.group||String(a.group||""),slotId=old?.slotId||entry.slotId,slotLabel=old?.slotLabel||entry.slotLabel;
+      const sessionKey=old?.sessionId||entry.sessionKey||buildTeacherSessionKey(teacher.id,date,slotId,group);
+      if(!group||!slotId||!sessionKey)return showToast("Ödev yardımı bilgileri eksik.");
+      let selected=old?.teacherAttendance||"",saving=false;
+      openModal("Ödev Yardımı • Öğretmen Katılımı",`<div class="grid"><div class="card"><h3>${htmlEscape(group)}</h3><p>${htmlEscape(formatDateTR(date))} • ${htmlEscape(slotLabel||slotId)}</p><p class="muted">Yalnızca öğretmenin katılımı kaydedilir. Öğrenci yoklaması ve veli bilgilendirmesi yoktur.</p><div class="status-buttons"><button type="button" class="status-btn" data-hw="GELDI">Katıldım</button><button type="button" class="status-btn" data-hw="GELMEDI">Katılmadım</button></div></div></div>`,{
+        footerHtml:'<button type="button" class="btn primary" id="saveHomeworkAttendance">Kaydet</button>',
+        onRender:()=>{
+          const buttons=[...els.modalBody.querySelectorAll('[data-hw]')],save=document.getElementById('saveHomeworkAttendance');
+          const refresh=()=>{buttons.forEach(b=>{b.classList.toggle('active',b.dataset.hw===selected);b.classList.toggle('present',b.dataset.hw==='GELDI');b.classList.toggle('absent',b.dataset.hw==='GELMEDI');b.setAttribute('aria-pressed',String(b.dataset.hw===selected));b.disabled=saving;});save.disabled=!selected||saving;};
+          buttons.forEach(b=>b.onclick=()=>{selected=b.dataset.hw;refresh();});refresh();
+          save.onclick=async()=>{
+            if(saving||!selected||state.auth.teacher!==teacher||date!==todayISO())return;
+            saving=true;refresh();const now=new Date().toISOString();
+            const path=`${ROOT_PATH}/sessionsByDate/${date}/${sessionKey}`;
+            const lockPath=`${ROOT_PATH}/sessionLocks/${date}/${slotId}/${safeKey(normalizeGroupLabel(group)||group)}`;
+            let acquired=false,committed=false;
+            try{
+              const lock=await dbRunTransaction(lockPath,current=>{
+                if(current==null)return {teacherId:String(teacher.id),teacherName:teacher.name||"",group:normalizeGroupLabel(group)||group,slotId,sessionId:sessionKey,createdAt:now};
+                if(String(current.teacherId)===String(teacher.id)&&String(current.sessionId)===String(sessionKey))return current;
+                return;
+              },{applyLocally:false});
+              if(!lock.committed)throw Error("Bu saat başka bir öğretmenin kaydıyla kilitli.");acquired=true;
+              const result=await dbRunTransaction(path,current=>{
+                if(current && (!isHomeworkSession(current)||String(current.teacherId)!==String(teacher.id)||!old))return;
+                if(old&&!current)return;
+                return {sessionId:sessionKey,date,slotId,slotLabel:slotLabel||slotId,teacherId:String(teacher.id),teacherName:teacher.name||"",brans:a.branch||old?.brans||teacher.brans||"",group,topic:"Ödev Yardımı",source:"schedule",homeworkHelp:true,teacherAttendance:selected,totalStudents:0,counts:{geldi:0,gelmedi:0,gec:0},scheduleMeta:{...(old?.scheduleMeta||{}),enabled:true,homeworkHelp:true,day:Number(a.day??old?.scheduleMeta?.day??0),slot:Number(a.slot??old?.scheduleMeta?.slot??0),slotLabel:slotLabel||slotId,branch:a.branch||old?.brans||teacher.brans||""},clientSavedAt:current?.clientSavedAt||now,clientUpdatedAt:now,serverSavedAt:current?.serverSavedAt||serverTimestamp(),serverUpdatedAt:serverTimestamp(),finalized:true,editableThroughDate:date,version:3};
+              },{applyLocally:false});
+              if(!result.committed)throw Error("Mevcut kayıt korunuyor. Programı yenileyip tekrar deneyin.");committed=true;
+              invalidateSessionsCache();closeModal();showToast("Ödev yardımı katılımı kaydedildi.");await renderTeacherScheduleCards({force:false});await refreshDbMeta();
+            }catch(err){
+              if(acquired&&!committed&&!old){try{const current=await dbGet(path);if(!current)await dbRunTransaction(lockPath,lock=>lock?.sessionId===sessionKey&&String(lock.teacherId)===String(teacher.id)?null:undefined,{applyLocally:false});}catch(_){}}
+              console.error(err);showToast(err.message||"Ödev yardımı kaydedilemedi.");
+            }finally{saving=false;refresh();}
+          };
+        }
+      });
+    }
     async function openScheduledAssignment(entry){
       const teacher = state.auth.teacher;
       if (!teacher || !entry?.assignment) return;
+      if(entry.assignment.homeworkHelp===true||isHomeworkSession(entry.existing))return openHomeworkAttendance(entry);
       if (entry.existing) {
         if (String(entry.existing.date || todayISO()) !== todayISO()) return openTeacherSessionPreview(entry.existing);
         populateDraftFromSession(entry.existing);
@@ -2735,11 +2785,11 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
         return `<div class="history-session-card">
           <div>
             <div class="t">${htmlEscape(formatDateTR(session.date))} • ${htmlEscape(session.slotLabel || session.slotId || "-")} • ${htmlEscape(session.group || "-")}</div>
-            <div class="s">${htmlEscape(sessionSourceLabel(session))} • ${htmlEscape(session.topic || "Konu girilmemiş")}</div>
+            <div class="s">${htmlEscape(sessionSourceLabel(session))} • ${htmlEscape(isHomeworkSession(session)?homeworkStatusLabel(session):session.topic || "Konu girilmemiş")}</div>
           </div>
           <div class="a">
             ${editable ? `<button class="btn success small" type="button" data-history-edit="${idx}">Düzenle</button>` : ""}
-            ${editable ? `<button class="btn small" type="button" data-history-notify="${idx}">Veli Bilgilendirme</button>` : ""}
+            ${editable && !isHomeworkSession(session) ? `<button class="btn small" type="button" data-history-notify="${idx}">Veli Bilgilendirme</button>` : ""}
             <button class="btn small ghost" type="button" data-history-preview="${idx}">Ön İzleme</button>
           </div>
         </div>`;
@@ -3849,6 +3899,7 @@ async function openFreeGroupModal(){
     }
 
     async function startParentNotifications(session){
+      if(isHomeworkSession(session))return showToast("Ödev yardımında veli bilgilendirmesi yoktur.");
       const teacher = state.auth.teacher;
       if (!teacher || !session || String(session.teacherId || "") !== String(teacher.id)) return showToast("Bu dersin bilgilendirmesine erişilemiyor.");
       if (String(session.date || "") !== todayISO()) return showToast("Bilgilendirme yalnızca bugünkü derslerde açılır.");
@@ -4735,6 +4786,7 @@ async function openFreeGroupModal(){
 
       const mergedMap = new Map(mergedStudents().map(s => [String(s.no), s]));
       const sessionCards = teacher.sessions.map((session, idx) => {
+        if(isHomeworkSession(session))return `<div class="today-session-card"><h3>${idx+1}. Ders • ${htmlEscape(session.slotLabel||session.slotId)} • Ödev Yardımı</h3><p>Grup: ${htmlEscape(session.group)}</p><p><b>${htmlEscape(homeworkStatusLabel(session))}</b></p><p class="muted">Öğrenci yoklaması yok.</p></div>`;
         const students = Object.values(session.students || {});
         const groups = {
           GELDI: students.filter(x => x?.status === "GELDI"),
