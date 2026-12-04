@@ -1112,7 +1112,7 @@
 
       <div class="footer-space"></div>
     </main>
-    <footer class="app-version-footer">Birebir Analiz Sistemi • <span id="appVersionText">V1.11</span></footer>
+    <footer class="app-version-footer">Birebir Analiz Sistemi • <span id="appVersionText">V1.12</span></footer>
   </div>
 
   <!-- Generic Modal -->
@@ -1166,7 +1166,7 @@
     const GOOGLE_SHEET_URL = "https://docs.google.com/spreadsheets/d/1oJGMO7FOPV4U86peeA63lmMk-wVCKsfWuyw2yefMweg/edit?usp=sharing";
     const ADMIN_PASSWORD = "13579";
     const ROOT_PATH = "Birebirlerianaliz";
-    const APP_VERSION = "V1.11";
+    const APP_VERSION = "V1.12";
     const DEFAULT_LESSON_SLOTS = [
       { id: "S1", start: "16:00", end: "16:40", active: true },
       { id: "S2", start: "16:50", end: "17:30", active: true },
@@ -2464,7 +2464,7 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
             </article>`;
           }).join("")}
         </section>`).join("");
-      return `<div class="weekly-program"><div class="weekly-range">${htmlEscape(range)}</div><div class="weekly-total">Toplam ${total} birebir dersi</div>${sections || '<div class="weekly-empty">Bu hafta planlanmış birebir dersiniz bulunmuyor.</div>'}</div>`;
+      return `<div class="weekly-program"><div class="weekly-range">${htmlEscape(range)}</div><div class="weekly-total">Toplam Birebir: ${total}</div>${sections || '<div class="weekly-empty">Bu hafta planlanmış birebir dersiniz bulunmuyor.</div>'}</div>`;
     }
 
     async function openTeacherWeeklySchedule(){
@@ -2570,7 +2570,7 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
             </div>
             <div class="schedule-card-action">
               <button class="btn ${saved ? "success" : "primary"}" type="button" data-open-schedule="${idx}">${saved ? "Düzenle" : "Dersi Aç"}</button>
-              ${saved ? `<button class="btn ghost small" type="button" data-preview-schedule="${idx}">Ön İzleme</button>` : ""}
+              ${saved && !(a.homeworkHelp===true && !isHomeworkSession(entry.existing)) ? `<button class="btn ghost small" type="button" data-preview-schedule="${idx}">Ön İzleme</button>` : ""}
               ${saved && !isHomeworkSession(entry.existing) && a.homeworkHelp!==true ? `<button class="btn small" type="button" data-notify-schedule="${idx}">Veli Bilgilendirme</button>` : ""}
             </div>
           </div>`;
@@ -4258,9 +4258,22 @@ async function openFreeGroupModal(){
       return { student:s, timeline, counts };
     }
 
+    function plannedHomeworkHtml(assignments, title="Planlanan Ödev Yardımı"){
+      if(!assignments.length)return "";
+      const rows=assignments.slice().sort((a,b)=>Number(a.day)-Number(b.day)||Number(a.slot)-Number(b.slot)||String(a.group).localeCompare(String(b.group),"tr"));
+      return `<div style="margin:12px 0"><h3>${htmlEscape(title)}</h3><div class="table-wrap"><table style="min-width:0"><thead><tr><th>Gün</th><th>Saat</th><th>Grup</th><th>Öğretmen</th><th>Ders</th></tr></thead><tbody>${rows.map(a=>`<tr><td>${htmlEscape(scheduleDayLabel(a.day))}</td><td>${htmlEscape(scheduleSlotLabel(a.slot))}</td><td>${htmlEscape(normalizeGroupLabel(a.group))}</td><td>${htmlEscape(state.data.teachers?.find(t=>assignmentTeacherMatches(a,t))?.name||a.teacherId||"-")}</td><td>Ödev Yardımı</td></tr>`).join("")}</tbody></table></div><p class="tiny muted">Program bilgisi; öğrenci yoklaması veya birebir katılım kaydı değildir.</p></div>`;
+    }
+    async function studentHomeworkHtml(student){
+      if(!await loadAssignmentScheduleFromFirebase({silent:true}))return '<p class="tiny muted">Ödev yardımı programı okunamadı.</p>';
+      const no=normalizeStudentNo(student.no);
+      const groups=new Set((state.data.students||[]).filter(s=>normalizeStudentNo(s.no)===no).map(s=>normalizeGroupLabel(s.grup)));
+      if(student.grup)groups.add(normalizeGroupLabel(student.grup));
+      return plannedHomeworkHtml((state.data.schedule.assignments||[]).filter(a=>a.homeworkHelp===true&&groups.has(normalizeGroupLabel(a.group))),"Haftalık Ödev Yardımı Programı");
+    }
     async function buildStudentReportHtml(no){
       const { student: s, timeline, counts } = await getStudentReportData(no);
       if (!s) return `<div class="empty">Öğrenci bulunamadı.</div>`;
+      const homeworkHtml=await studentHomeworkHtml(s);
       const photoHtml = studentPhotoSrc(s) ? `<img src="${studentPhotoSrc(s)}" alt="Öğrenci Fotoğrafı" />` : `${htmlEscape(initials(s.adsoyad || ""))}`;
       const timelineGroups = getStudentTimelineGroups(timeline);
       const classList = [...new Set([...(s._sinifHistory || []), s.sinif].filter(Boolean))];
@@ -4285,6 +4298,7 @@ async function openFreeGroupModal(){
             </div>
           </div>
           <div class="divider"></div>
+          ${homeworkHtml}
           <div class="timeline">
             ${timeline.length ? timeline.map(t => `
               <div class="timeline-item">
@@ -4340,6 +4354,7 @@ async function openFreeGroupModal(){
       const { student: s, timeline, counts } = await getStudentReportData(no);
       if (!s) { try { win.close(); } catch(e){} return showToast("Öğrenci bulunamadı."); }
       const total = timeline.length;
+      const homeworkHtml=await studentHomeworkHtml(s);
       const photoCell = studentPhotoSrc(s)
         ? `<img src="${studentPhotoSrc(s)}" alt="Foto" style="width:110px;height:110px;object-fit:cover;border-radius:14px;border:1px solid #dbe2ea;" />`
         : `<div style="width:110px;height:110px;border-radius:14px;border:1px solid #dbe2ea;display:grid;place-items:center;font-weight:800;font-size:30px;color:#334155;background:#f8fafc;">${htmlEscape(initials(s.adsoyad||''))}</div>`;
@@ -4412,6 +4427,7 @@ async function openFreeGroupModal(){
         <div class="profile"><div>${photoCell}</div><div><p class="title">${htmlEscape(s.adsoyad||'-')}</p><div class="meta"><b>Öğrenci No:</b> ${htmlEscape(s.no||'-')} &nbsp; • &nbsp; <b>Sınıf:</b> ${htmlEscape(s.sinif||'-')} &nbsp; • &nbsp; <b>Grup:</b> ${htmlEscape(s.grup||'-')}<br><b>Cinsiyet:</b> ${htmlEscape(s.cinsiyet||'-')}</div>
           <div class="stats"><div class="stat"><div class="k">Toplam Birebir</div><div class="v">${total}</div></div><div class="stat"><div class="k">Geldi</div><div class="v">${counts.GELDI}</div></div><div class="stat"><div class="k">Gelmedi</div><div class="v">${counts.GELMEDI}</div></div><div class="stat"><div class="k">Geç</div><div class="v">${counts.GEC}</div></div></div>
         </div></div>
+        ${homeworkHtml}
         <h3>Ders / Yoklama Geçmişi</h3>
         <table><thead><tr><th style="width:22px;">#</th><th style="width:64px;">Tarih</th><th style="width:68px;">Saat</th><th style="width:78px;">Öğretmen</th><th style="width:55px;">Branş</th><th style="width:42px;">Grup</th><th style="width:52px;">Durum</th><th>İşlenen Konu</th><th>Özel Not</th></tr></thead><tbody>${rows || `<tr><td colspan="9">Kayıt bulunamadı.</td></tr>`}</tbody></table>
         <div class="footer"><span>Fenomen Eğitim Kurumları • Öğrenci Bilgilendirme</span><span>Sayfa 1</span></div>
@@ -4721,6 +4737,7 @@ async function openFreeGroupModal(){
           <div class="divider"></div>
           <div id="todayDashSummary" class="summary-row"></div>
           <div class="divider"></div>
+          <div id="todayHomeworkProgram"></div>
           <div id="todayTeacherListWrap" class="today-teacher-list"></div>
         </div>
       `;
@@ -4738,6 +4755,9 @@ async function openFreeGroupModal(){
         const date = dateInput.value || todayISO();
         if (force) invalidateSessionsCache();
         const data = await getTodayTeacherDashboardData(date);
+        const loaded=await loadAssignmentScheduleFromFirebase({force,silent:true});
+        const homeworkWrap=$("#todayHomeworkProgram",els.modalBody);
+        if(homeworkWrap)homeworkWrap.innerHTML=loaded?plannedHomeworkHtml((state.data.schedule.assignments||[]).filter(a=>a.homeworkHelp===true&&Number(a.day)===scheduleDayIndexForDate(date))):'<p class="tiny muted">Ödev yardımı programı okunamadı.</p>';
 
         summary.innerHTML = `
           <span class="badge neutral">Tarih: ${htmlEscape(formatDateTR(data.date))}</span>
