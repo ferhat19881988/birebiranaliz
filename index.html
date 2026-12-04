@@ -597,6 +597,8 @@
     flex:0 0 auto;
     min-width:0;
     gap:12px;
+    background:linear-gradient(115deg,#eef2ff,#e0f2fe);
+    border-bottom-color:#c7d2fe;
   }
   .modal.modal-teacher-records .modal-head h3 { min-width:0; overflow-wrap:anywhere; }
   .modal.modal-teacher-records .modal-head .btn { flex:0 0 auto; width:auto; }
@@ -607,9 +609,22 @@
     overflow-y:auto;
     overscroll-behavior:contain;
   }
+  .modal.modal-teacher-history .modal-body { background:#f8fafc; }
+  .modal.modal-teacher-history .history-overview { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:14px; margin-bottom:14px; border:1px solid #c7d2fe; border-radius:14px; background:linear-gradient(120deg,#eef2ff,#f0f9ff); color:#3730a3; }
+  .modal.modal-teacher-history .history-overview strong { font-size:.92rem; }
+  .modal.modal-teacher-history .history-overview .badge { background:#fff; color:#3730a3; border-color:#c7d2fe; }
+  .modal.modal-teacher-history .history-session-card { background:#fff; border-left:4px solid #6366f1; box-shadow:var(--shadow-sm); }
+  .modal.modal-teacher-history .history-session-card.is-today { border-left-color:#10b981; }
+  .modal.modal-teacher-history .history-session-card.is-homework { border-left-color:#f59e0b; }
   .modal.modal-teacher-history .history-session-card > div:first-child { min-width:0; }
   .modal.modal-teacher-history .history-session-card .t,
   .modal.modal-teacher-history .history-session-card .s { overflow-wrap:anywhere; }
+  .modal.modal-teacher-history .history-card-meta { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; margin-top:7px; color:var(--text-muted); font-size:.78rem; }
+  .modal.modal-teacher-history .history-card-meta .badge { font-size:.7rem; padding:4px 8px; }
+  .modal.modal-teacher-history .history-preview-btn { background:#eef2ff; color:#3730a3; border-color:#c7d2fe; }
+  .modal.modal-teacher-history .history-preview-btn:hover { background:#e0e7ff; }
+  .modal.modal-teacher-records-preview .modal-foot { flex:0 0 auto; justify-content:flex-start; }
+  .modal.modal-teacher-records-preview .modal-foot .btn { width:auto; }
 
   @media (max-width:680px) {
     .modal-overlay.modal-teacher-records-open {
@@ -680,6 +695,8 @@
     .modal.modal-teacher-history .history-session-card .a .btn:last-child:nth-child(3) {
       grid-column:1 / -1;
     }
+    .modal.modal-teacher-records-preview .modal-foot { padding:10px 12px; }
+    .modal.modal-teacher-records-preview .modal-foot .btn { width:100%; min-height:44px; }
     .modal.modal-teacher-records-preview .modal-body > .grid { gap:10px; }
     .modal.modal-teacher-records-preview .modal-body .card { padding:12px; border-radius:12px; }
     .modal.modal-teacher-records-preview .summary-row {
@@ -2624,9 +2641,19 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
       return true;
     }
 
-    function openTeacherSessionPreview(session, title="Ders Ön İzleme"){
+    function openTeacherSessionPreview(session, title="Ders Ön İzleme", onBack=null){
       if (!session) return showToast("Ders kaydı bulunamadı.");
-      if(isHomeworkSession(session))return openModal(title,`<div class="card"><h3>Ödev Yardımı</h3><p>${htmlEscape(formatDateTR(session.date))} • ${htmlEscape(session.slotLabel||session.slotId)} • ${htmlEscape(session.group)}</p><p><b>${htmlEscape(homeworkStatusLabel(session))}</b></p><p class="muted">Öğrenci yoklaması alınmaz.</p></div>`);
+      const previewOptions = {
+        modalClass:"modal-teacher-records modal-teacher-records-preview",
+        footerHtml:`<button type="button" class="btn primary" id="btnTeacherPreviewBack">← ${typeof onBack === "function" ? "Kayıtlarıma Dön" : "Geri"}</button>`,
+        onRender:()=>{
+          els.modalBody.scrollTop=0;
+          $("#btnTeacherPreviewBack", els.modalFooter)?.addEventListener("click", () => {
+            if (typeof onBack === "function") onBack(); else closeModal();
+          });
+        }
+      };
+      if(isHomeworkSession(session))return openModal(`📋 ${title}`,`<div class="card"><h3>📚 Ödev Yardımı</h3><p>${htmlEscape(formatDateTR(session.date))} • ${htmlEscape(session.slotLabel||session.slotId||"-")} • ${htmlEscape(session.group||"-")}</p><p><span class="badge ${session.teacherAttendance === "GELDI" ? "success" : session.teacherAttendance === "GELMEDI" ? "danger" : "neutral"}">${htmlEscape(homeworkStatusLabel(session))}</span></p><p class="muted">Öğrenci yoklaması alınmaz.</p></div>`,previewOptions);
       const students = Object.values(session.students || {}).filter(Boolean)
         .sort((a,b)=>String(a.no||"").localeCompare(String(b.no||""),"tr",{numeric:true,sensitivity:"base"}));
       const rows = students.length ? students.map(st => `
@@ -2637,7 +2664,7 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
           </div>
           ${String(st.teacherNote || "").trim() ? `<div class="note"><b>Not:</b> ${htmlEscape(st.teacherNote)}</div>` : ""}
         </div>`).join("") : `<div class="empty">Öğrenci kaydı bulunamadı.</div>`;
-      openModal(title, `
+      openModal(`📋 ${title}`, `
         <div class="grid">
           <div class="card">
             <div class="summary-row">
@@ -2649,7 +2676,7 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
             <div class="helper" style="margin-top:12px;"><b>İşlenen Konu:</b> ${htmlEscape(session.topic || "-")}</div>
           </div>
           <div class="session-preview-students">${rows}</div>
-        </div>`, { modalClass:"modal-teacher-records modal-teacher-records-preview" });
+        </div>`, previewOptions);
     }
 
     // Ödev yardımı: mevcut oturum ve kilit yolları kullanılır, öğrenci verisi yazılmaz.
@@ -2662,7 +2689,7 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
       const sessionKey=old?.sessionId||entry.sessionKey||buildTeacherSessionKey(teacher.id,date,slotId,group);
       if(!group||!slotId||!sessionKey)return showToast("Ödev yardımı bilgileri eksik.");
       let selected=old?.teacherAttendance||"",saving=false;
-      openModal("Ödev Yardımı • Öğretmen Katılımı",`<div class="grid"><div class="card"><h3>${htmlEscape(group)}</h3><p>${htmlEscape(formatDateTR(date))} • ${htmlEscape(slotLabel||slotId)}</p><p class="muted">Yalnızca öğretmenin katılımı kaydedilir. Öğrenci yoklaması ve veli bilgilendirmesi yoktur.</p><div class="status-buttons"><button type="button" class="status-btn" data-hw="GELDI">Katıldım</button><button type="button" class="status-btn" data-hw="GELMEDI">Katılmadım</button></div></div></div>`,{
+      openModal("Ödev Yardımı • Öğretmen Katılımı",`<div class="grid"><div class="card"><h3>${htmlEscape(group)}</h3><p>${htmlEscape(formatDateTR(date))} • ${htmlEscape(slotLabel||slotId)}</p><p class="muted">Bu ders saatinde öğrencilerin ödevlerine yardımcı olmak üzere çalışmaya katıldınız mı? Lütfen katılım durumunuzu işaretleyiniz.</p><div class="status-buttons"><button type="button" class="status-btn" data-hw="GELDI">Katıldım</button><button type="button" class="status-btn" data-hw="GELMEDI">Katılmadım</button></div></div></div>`,{
         footerHtml:'<button type="button" class="btn primary" id="saveHomeworkAttendance">Kaydet</button>',
         onRender:()=>{
           const buttons=[...els.modalBody.querySelectorAll('[data-hw]')],save=document.getElementById('saveHomeworkAttendance');
@@ -2780,27 +2807,32 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
         return String(b.clientUpdatedAt || b.clientSavedAt || "").localeCompare(String(a.clientUpdatedAt || a.clientSavedAt || ""));
       });
       const list = sessions;
-      const body = list.length ? `<div class="history-session-list">${list.map((session, idx) => {
+      const body = `<div class="history-overview"><strong>🗓️ Son 7 günlük ders kayıtlarınız</strong><span class="badge">📋 ${list.length} kayıt</span></div>` + (list.length ? `<div class="history-session-list">${list.map((session, idx) => {
         const editable = String(session.date || "") === today;
-        return `<div class="history-session-card">
+        const homework = isHomeworkSession(session);
+        return `<div class="history-session-card${editable ? " is-today" : ""}${homework ? " is-homework" : ""}">
           <div>
-            <div class="t">${htmlEscape(formatDateTR(session.date))} • ${htmlEscape(session.slotLabel || session.slotId || "-")} • ${htmlEscape(session.group || "-")}</div>
-            <div class="s">${htmlEscape(sessionSourceLabel(session))} • ${htmlEscape(isHomeworkSession(session)?homeworkStatusLabel(session):session.topic || "Konu girilmemiş")}</div>
+            <div class="t">${homework ? "📚" : "🎓"} ${htmlEscape(session.group || "-")}</div>
+            <div class="history-card-meta"><span>📅 ${htmlEscape(formatDateTR(session.date))}</span><span>🕒 ${htmlEscape(session.slotLabel || session.slotId || "-")}</span><span class="badge ${editable ? "success" : "neutral"}">${editable ? "Bugün" : "Geçmiş kayıt"}</span></div>
+            <div class="s">${htmlEscape(sessionSourceLabel(session))} • ${htmlEscape(homework ? homeworkStatusLabel(session) : session.topic || "Konu girilmemiş")}</div>
           </div>
           <div class="a">
-            ${editable ? `<button class="btn success small" type="button" data-history-edit="${idx}">Düzenle</button>` : ""}
-            ${editable && !isHomeworkSession(session) ? `<button class="btn small" type="button" data-history-notify="${idx}">Veli Bilgilendirme</button>` : ""}
-            <button class="btn small ghost" type="button" data-history-preview="${idx}">Ön İzleme</button>
+            ${editable ? `<button class="btn success small" type="button" data-history-edit="${idx}">✏️ Düzenle</button>` : ""}
+            ${editable && !homework ? `<button class="btn small" type="button" data-history-notify="${idx}">💬 Veli Bilgilendirme</button>` : ""}
+            <button class="btn small history-preview-btn" type="button" data-history-preview="${idx}">👁️ Ön İzleme</button>
           </div>
         </div>`;
-      }).join("")}</div>` : `<div class="empty">Son 7 gün içinde kayıtlı birebiriniz bulunmuyor.</div>`;
+      }).join("")}</div>` : `<div class="empty">📭 Son 7 gün içinde kayıtlı birebiriniz bulunmuyor.</div>`);
 
-      openModal("Birebir Kayıtlarım • Son 7 Gün", body, {
+      const renderHistory = (scrollTop=0, focusIndex=null) => openModal("📒 Birebir Kayıtlarım • Son 7 Gün", body, {
         modalClass:"modal-teacher-records modal-teacher-history",
         onRender: () => {
+          els.modalBody.scrollTop=scrollTop;
+          if (focusIndex !== null) els.modalBody.querySelector(`[data-history-preview="${focusIndex}"]`)?.focus({preventScroll:true});
           els.modalBody.querySelectorAll("[data-history-preview]").forEach(btn => btn.addEventListener("click", () => {
-            const session = list[Number(btn.dataset.historyPreview)];
-            openTeacherSessionPreview(session);
+            const index = Number(btn.dataset.historyPreview);
+            const previousScroll = els.modalBody.scrollTop;
+            openTeacherSessionPreview(list[index], "Ders Ön İzleme", () => renderHistory(previousScroll, index));
           }));
           els.modalBody.querySelectorAll("[data-history-notify]").forEach(btn => btn.addEventListener("click", async () => {
             const session = list[Number(btn.dataset.historyNotify)];
@@ -2816,6 +2848,7 @@ return sortGroupsByClassThenGroup([...canonicalToLabel.values()]);
           }));
         }
       });
+      renderHistory();
     }
 
     async function loadSettingsFromDb(options={}){
